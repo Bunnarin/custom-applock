@@ -1,8 +1,15 @@
 package uk.popok.applock
 
+import android.content.Context
+import android.util.Log
+
 object AppLockManager {
     private var tempUnlockedPackage: String? = null
     private var tempUnlockTime: Long = 0
+    
+    // Cache for the custom logic result
+    private var lastSuccessHour: Int = -1
+    private var lastSuccessDay: Int = -1
 
     fun tempUnlock(packageName: String) {
         tempUnlockedPackage = packageName
@@ -11,7 +18,7 @@ object AppLockManager {
 
     fun isTempUnlocked(packageName: String): Boolean {
         if (packageName == tempUnlockedPackage) {
-            // Let's say it stays unlocked for 30 seconds or until another app is opened
+            // Stay unlocked for 30 seconds to allow the app to open
             if (System.currentTimeMillis() - tempUnlockTime < 30000) {
                 return true
             }
@@ -19,6 +26,20 @@ object AppLockManager {
         return false
     }
     
+    fun setLogicSuccess(hour: Int, day: Int) {
+        Log.d("AppLockManager", "Logic success cached for Day: $day, Hour: $hour")
+        lastSuccessHour = hour
+        lastSuccessDay = day
+    }
+
+    fun isLogicCached(currentHour: Int, currentDay: Int): Boolean {
+        val isCached = lastSuccessHour == currentHour && lastSuccessDay == currentDay
+        if (isCached) {
+            Log.d("AppLockManager", "Using cached logic success for hour $currentHour")
+        }
+        return isCached
+    }
+
     fun clearTempUnlock() {
         tempUnlockedPackage = null
     }

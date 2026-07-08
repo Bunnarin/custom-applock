@@ -31,7 +31,14 @@ class CustomLogicEvaluator {
         try {
             Log.d("CustomLogic", "Starting evaluation...")
             val now = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-            
+            val currentHour = now.get(Calendar.HOUR_OF_DAY)
+            val currentDay = now.get(Calendar.DAY_OF_YEAR)
+
+            // Check if we already succeeded in this hour
+            if (AppLockManager.isLogicCached(currentHour, currentDay)) {
+                return@withContext CustomLogicResult(shouldBlock = false, message = "Task completed (cached).")
+            }
+
             val minNumOfPostsSetting = repository.getMinPosts()
             
             // Start of hour for local comparison
@@ -98,6 +105,7 @@ class CustomLogicEvaluator {
             val minNumOfPosts = minOf(minNumOfPostsSetting, todayUnapprovedPosts.size)
 
             if (recentApprovedPosts.size >= minNumOfPosts) {
+                AppLockManager.setLogicSuccess(currentHour, currentDay)
                 CustomLogicResult(shouldBlock = false, message = "Task completed.")
             } else {
                 val needed = minNumOfPosts - recentApprovedPosts.size
