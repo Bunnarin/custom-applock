@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">custom applock</string>
+    <string name="accessibility_service_description">Used to detect when locked apps are opened to provide app locking functionality.</string>
+</resources>
