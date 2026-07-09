@@ -8,31 +8,25 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 data class CustomLogicResult(val shouldBlock: Boolean, val message: String)
 
 class CustomLogicEvaluator {
     private val client = OkHttpClient()
     private val gson = Gson()
-    
-    // Date format for UTC
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
-    
-    // ISO 8601 format for parsing response
-    private val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
 
     suspend fun evaluate(repository: AppLockRepository): CustomLogicResult = withContext(Dispatchers.IO) {
         try {
             Log.d("CustomLogic", "Starting evaluation...")
-            val now = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-            val currentHour = now.get(Calendar.HOUR_OF_DAY)
-            val currentDay = now.get(Calendar.DAY_OF_YEAR)
+            // Ensure we are getting the exact current time in UTC
+            val now = ZonedDateTime.now(ZoneOffset.UTC)
+            val currentHour = now.hour
+            val currentDay = now.dayOfYear
+
+            Log.d("CustomLogic", "Current UTC Time: $now")
 
             // Check if we already succeeded in this hour
             if (AppLockManager.isLogicCached(currentHour, currentDay)) {
@@ -42,17 +36,12 @@ class CustomLogicEvaluator {
             val minNumOfPostsSetting = repository.getMinPosts()
             
             // Start of hour for local comparison
-            val startOfHour = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                time = now.time
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
+            val startOfHour = now.withMinute(0).withSecond(0).withNano(0)
 
-            val startOfDayStr = dateFormat.format(now.time)
+            // Format date for the API filter (YYYY-MM-DD)
+            val startOfDayStr = now.format(DateTimeFormatter.ISO_LOCAL_DATE)
 
             val filter = "updatedOn > '$startOfDayStr' && AI_approved = false"
-            // URLEncoder.encode uses '+' for spaces, but PocketBase requires '%20'.
             val encodedFilter = URLEncoder.encode(filter, "UTF-8").replace("+", "%20")
             
             val url = "https://pb.peacekhth.uk/api/collections/post/records?page=1&perPage=500&skipTotal=1&filter=$encodedFilter&sort=-updatedOn"
@@ -82,20 +71,18 @@ class CustomLogicEvaluator {
             val recentApprovedPosts = items.filter {
                 val isApproved = it.get("approved")?.asBoolean == true
                 val updatedOnStr = it.get("updatedOn")?.asString
-                val updatedOn = updatedOnStr?.let { 
+                val updatedOn = updatedOnStr?.let { dateStr ->
                     try {
-                        // PocketBase dates often use a space instead of 'T'.
-                        // We normalize it to 'T' to match our ISO 8601 parser.
-                        // We also trim and remove any unexpected characters like 'n' if they appear.
-                        val normalized = it.trim().replace(" ", "T").replace("n", "")
-                        isoFormat.parse(normalized)
+                        // PocketBase: 2026-07-09 05:37:04.652Z -> 2026-07-09T05:37:04.652Z
+                        val normalized = dateStr.trim().replace(" ", "T").replace("n", "")
+                        ZonedDateTime.parse(normalized)
                     } catch (e: Exception) {
-                        Log.e("CustomLogic", "Failed to parse date: $it", e)
+                        Log.e("CustomLogic", "Failed to parse date: $dateStr", e)
                         null
                     }
                 }
                 
-                isApproved && updatedOn != null && updatedOn.after(startOfHour.time)
+                isApproved && updatedOn != null && updatedOn.isAfter(startOfHour)
             }
 
             val todayUnapprovedPosts = items.filter {
@@ -115,6 +102,7 @@ class CustomLogicEvaluator {
                 )
             }
         } catch (e: Exception) {
+            Log.e("CustomLogic", "Error in evaluate", e)
             CustomLogicResult(
                 shouldBlock = true,
                 message = "Error evaluating custom logic: ${e.message}"
