@@ -41,7 +41,7 @@ class CustomLogicEvaluator {
             // Format date for the API filter (YYYY-MM-DD)
             val startOfDayStr = now.format(DateTimeFormatter.ISO_LOCAL_DATE)
 
-            val filter = "updatedOn > '$startOfDayStr' && AI_approved = false"
+            val filter = "updatedOn > '$startOfDayStr'"
             val encodedFilter = URLEncoder.encode(filter, "UTF-8").replace("+", "%20")
             
             val url = "https://pb.peacekhth.uk/api/collections/post/records?page=1&perPage=500&skipTotal=1&filter=$encodedFilter&sort=-updatedOn"

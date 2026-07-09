@@ -2,6 +2,8 @@ package uk.popok.applock
 
 import android.content.Context
 import android.util.Log
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 object AppLockManager {
     private var tempUnlockedPackage: String? = null
@@ -38,6 +40,11 @@ object AppLockManager {
             Log.d("AppLockManager", "Using cached logic success for hour $currentHour")
         }
         return isCached
+    }
+
+    fun isCurrentlySatisfied(): Boolean {
+        val now = ZonedDateTime.now(ZoneOffset.UTC)
+        return isLogicCached(now.hour, now.dayOfYear)
     }
 
     fun clearTempUnlock() {

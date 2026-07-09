@@ -18,13 +18,24 @@ class AppLockService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val packageName = event.packageName?.toString() ?: return
-            Log.d("AppLockService", "Window state changed: $packageName")
             
             // Avoid infinite loop if LockActivity is the one opening
             if (packageName == this.packageName) return
 
+            // ONLY check when the app is "opened" or switched to (package changes)
+            // This prevents interruptions while using the app (e.g. internal window changes, dialogs)
+            if (packageName == lastPackage) return
+            lastPackage = packageName
+
             if (repository.isLocked(packageName)) {
                 Log.d("AppLockService", "Package $packageName is locked")
+                
+                // If logic is already satisfied for this hour, don't lock
+                if (AppLockManager.isCurrentlySatisfied()) {
+                    Log.d("AppLockService", "Logic already satisfied for this hour, skipping lock")
+                    return
+                }
+
                 if (!AppLockManager.isTempUnlocked(packageName)) {
                     Log.d("AppLockService", "Locking app: $packageName")
                     lockApp(packageName)
@@ -32,7 +43,6 @@ class AppLockService : AccessibilityService() {
                     Log.d("AppLockService", "App is temp unlocked")
                 }
             }
-            lastPackage = packageName
         }
     }
 
